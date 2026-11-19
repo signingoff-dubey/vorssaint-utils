@@ -31,6 +31,7 @@ struct MetricsTests {
             ("pointer-input", {
                 PointerOnDisplayContract.run(suite)
                 suite.mark("PointerInputFeatureTests"); PointerInputFeatureTests.run(suite)
+                suite.mark("TrackpadEdgeSliderTests"); TrackpadEdgeSliderTests.run(suite)
                 suite.mark("MouseSpacesGestureTapTests"); MouseSpacesGestureTapTests.run(suite)
                 suite.mark("SmoothScrollRoutingTests"); SmoothScrollRoutingTests.run(suite)
                 suite.mark("KeyboardDebounceTapTests"); KeyboardDebounceTapTests.run(suite)

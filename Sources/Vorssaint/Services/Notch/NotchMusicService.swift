@@ -576,7 +576,7 @@ final class NotchMusicService: ObservableObject {
             self.queueLoading = false
             guard let items else { self.upcoming = nil; return }
             self.upcoming = NotchQueueSnapshot(requestID: request, currentIdentifier: playback.itemIdentifier ?? "",
-                                               pid: playback.track.appPID ?? 0, items: items, canPlay: false)
+                                               pid: playback.track.appPID ?? 0, items: items, canPlay: true)
         }
     }
 
@@ -608,6 +608,7 @@ final class NotchMusicService: ObservableObject {
 
     var upcomingIsHeld: Bool {
         guard let upcoming else { return false }
+        if readsSpotifyQueue { return false }
         return upcoming.currentIdentifier != playback?.itemIdentifier || upcoming.pid != playback?.track.appPID
     }
 
@@ -615,7 +616,28 @@ final class NotchMusicService: ObservableObject {
         upcoming?.items.filter { $0.id != playback?.itemIdentifier } ?? []
     }
 
+    /// Spotify plays a queued song when asked for it by its address, through
+    /// the app's own scripting. No Premium or extra sign-in scope is needed.
+    private func playSpotifyQueued(_ item: NotchQueueItem) {
+        guard let uri = item.id.split(separator: "#").first.map(String.init),
+              NotchSpotifySupport.validItemURI(uri), !queueActionPending else { return }
+        queueActionFailed = false
+        queueActionPending = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = AppleScriptRunner.run("tell application id \"com.spotify.client\" to play track \"\(uri)\"")
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.queueActionPending = false
+                self.queueActionFailed = !result.ok
+            }
+        }
+    }
+
     func playQueued(_ item: NotchQueueItem) {
+        if queueVisible, readsSpotifyQueue, upcoming?.items.contains(where: { $0.id == item.id }) == true {
+            playSpotifyQueued(item)
+            return
+        }
         guard queueVisible, NotchQueueSupport.isEnabled(), let request = queueRequest, let upcoming,
               let playback, upcoming.currentIdentifier == playback.itemIdentifier,
               upcoming.pid == playback.track.appPID, upcoming.canPlay,

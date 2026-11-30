@@ -128,6 +128,26 @@ enum NotchSpotifySupport {
         return Item(uri: uri, name: name, artists: artists, album: album)
     }
 
+    /// The songs Spotify will play next, from `me/player/queue`. Local files
+    /// and unknown kinds are skipped; rows are numbered from 1.
+    static func queueItems(from data: Data, limit: Int) -> [NotchQueueItem]? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = object["queue"] as? [[String: Any]] else { return nil }
+        var items: [NotchQueueItem] = []
+        for row in rows {
+            guard items.count < limit, let uri = row["uri"] as? String, validItemURI(uri),
+                  let name = row["name"] as? String, !name.isEmpty else { continue }
+            let artists = (row["artists"] as? [[String: Any]])?.compactMap { $0["name"] as? String }.joined(separator: ", ")
+                ?? ((row["show"] as? [String: Any])?["name"] as? String) ?? ""
+            let milliseconds = (row["duration_ms"] as? NSNumber)?.doubleValue ?? 0
+            let offset = items.count + 1
+            items.append(NotchQueueItem(id: "\(uri)#\(offset)", offset: offset, title: String(name.prefix(1024)),
+                                        artist: String(artists.prefix(1024)),
+                                        duration: milliseconds.isFinite ? min(max(0, milliseconds / 1000), 604_800) : 0))
+        }
+        return items
+    }
+
     /// Only catalog tracks and episodes can be saved; a local file cannot.
     static func validItemURI(_ uri: String) -> Bool {
         let parts = uri.split(separator: ":", omittingEmptySubsequences: false)

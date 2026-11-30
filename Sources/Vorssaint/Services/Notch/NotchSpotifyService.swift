@@ -354,6 +354,14 @@ final class NotchSpotifyService: ObservableObject {
         return NotchSpotifySupport.currentItem(from: data)
     }
 
+    /// What Spotify will play next on the account, or nil when it cannot be read.
+    func upcomingSongs() async -> [NotchQueueItem]? {
+        guard connection == .connected else { return nil }
+        let url = NotchSpotifySupport.apiBase.appendingPathComponent("me/player/queue")
+        guard let (data, status) = await api("GET", url: url), status == 200 else { return nil }
+        return NotchSpotifySupport.queueItems(from: data, limit: NotchQueueSupport.maximumItems)
+    }
+
     private func contains(_ uri: String) async -> Bool? {
         guard let url = NotchSpotifySupport.libraryURL("me/library/contains", uri: uri),
               let (data, status) = await api("GET", url: url), status == 200 else { return nil }

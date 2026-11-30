@@ -345,8 +345,11 @@ final class Permissions: ObservableObject {
     }
 
     /// Reading calendar events requires full access even though the app never writes them.
-    func requestCalendar() {
-        guard !requestingCalendar else { return }
+    func requestCalendar(completion: (() -> Void)? = nil) {
+        guard !requestingCalendar else {
+            completion?()
+            return
+        }
         requestingCalendar = true
         calendarRequestFailed = false
         let store = EKEventStore()
@@ -358,6 +361,7 @@ final class Permissions: ObservableObject {
                 let status = EKEventStore.authorizationStatus(for: .event)
                 self?.calendarRequestFailed = NotchCalendarSupport.requestFailed(status: status, hasError: error != nil)
                 self?.calendarAccess = status
+                completion?()
             }
         }
     }
@@ -366,9 +370,12 @@ final class Permissions: ObservableObject {
         open(pane: "Privacy_Calendars")
     }
 
-    func requestCamera() {
+    func requestCamera(completion: (() -> Void)? = nil) {
         AVCaptureDevice.requestAccess(for: .video) { [weak self] _ in
-            DispatchQueue.main.async { self?.refresh() }
+            DispatchQueue.main.async {
+                self?.refresh()
+                completion?()
+            }
         }
     }
 

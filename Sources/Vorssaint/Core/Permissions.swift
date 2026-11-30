@@ -7,6 +7,7 @@ import AVFoundation
 import Combine
 import CoreGraphics
 import EventKit
+import ScreenCaptureKit
 import UserNotifications
 
 /// Central place to check, request and watch the TCC permissions the app uses.
@@ -264,6 +265,9 @@ final class Permissions: ObservableObject {
     /// floats the guide card, like the Accessibility path.
     func requestScreenRecording() {
         CGRequestScreenCaptureAccess()
+        // macOS 27 may not list the app after the call above. Asking for the
+        // shareable content is what the system lists an app for and prompts on.
+        Task { _ = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) }
         refreshActivePermissions()
         if !screenRecording {
             PermissionGuideOverlay.shared.show(for: .screenRecording)

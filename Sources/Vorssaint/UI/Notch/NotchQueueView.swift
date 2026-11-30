@@ -50,7 +50,14 @@ struct NotchQueueView: View {
                                     .disabled(service.queueActionPending || service.upcomingIsHeld)
                                     .help(text.playNow).accessibilityLabel("\(text.playNow): \(item.title)")
                                 }
-                            }.padding(.vertical, 8)
+                            }
+                            .padding(.vertical, 8)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                if queue.canPlay, !service.queueActionPending, !service.upcomingIsHeld {
+                                    service.playQueued(item)
+                                }
+                            }
                         }
                     }
                 }

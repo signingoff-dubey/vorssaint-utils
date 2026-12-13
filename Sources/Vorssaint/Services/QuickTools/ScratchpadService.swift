@@ -27,6 +27,10 @@ final class ScratchpadService: NSObject, ObservableObject, NSWindowDelegate {
     @Published private(set) var selectedPadID: UUID?
     /// Both pads show this in place until a write succeeds again.
     @Published private(set) var saveFailed = false
+    /// Where the island's editor stood when the island closed, so the next
+    /// opening of the same pad continues there instead of at the end. Kept in
+    /// memory only: a relaunch starts at the end, as before.
+    var embeddedPosition: (padID: UUID, selection: NSRange, scrollOrigin: CGPoint)?
     /// Bumped when Command-W asks the view to close the selected tab
     /// (so confirmation stays in SwiftUI).
     @Published private(set) var keyboardCloseSelectedPadSerial = 0

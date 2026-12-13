@@ -72,6 +72,7 @@ enum NotchCompactTests {
         @Published var pads: [ScratchpadPad] = []
         @Published var selectedPadID: UUID?
         @Published var saveFailed = false
+        var embeddedPosition: (padID: UUID, selection: NSRange, scrollOrigin: CGPoint)?
         var canCreatePad: Bool { true }
         var canClosePad: Bool { false }
         var selectedPadName: String { "pad" }
@@ -171,14 +172,25 @@ enum NotchCompactTests {
     }
     /// Not named ScrollView: inside this namespace that would shadow SwiftUI's
     /// own, which the notch views use for their rows.
+    final class ClipView {
+        var bounds = CGRect(x: 0, y: 0, width: 200, height: 100)
+        /// The document is 300 pt tall, so the clip can scroll 200 pt down.
+        func constrainBoundsRect(_ rect: CGRect) -> CGRect {
+            CGRect(origin: CGPoint(x: 0, y: min(max(0, rect.origin.y), 200)), size: rect.size)
+        }
+        func scroll(to point: CGPoint) { bounds.origin = point }
+    }
     final class EditorScrollView {
         var isFindBarVisible = false
+        var contentView = ClipView()
+        func reflectScrolledClipView(_ clip: ClipView) {}
     }
     final class TextView {
         var window: Window?
         var string = "note"
         var enclosingScrollView: EditorScrollView? = EditorScrollView()
-        func setSelectedRange(_ range: NSRange) {}
+        var selection = NSRange(location: 0, length: 0)
+        func setSelectedRange(_ range: NSRange) { selection = range }
         func scrollRangeToVisible(_ range: NSRange) {}
     }
     final class Floating {
@@ -189,6 +201,7 @@ enum NotchCompactTests {
         class Handle { var view: TextView? = TextView() }
         var editor = Handle()
         var pad = ScratchpadService.shared
+        var reopensAtSavedPosition = false
     }
     struct Entry: Identifiable { let id: Int }
     final class RailState: ObservableObject {
@@ -759,6 +772,33 @@ enum NotchCompactTests {
         settle()
         suite.expect(floating.panel?.responderChanges == 1,
                      "a queued floating focus request is discarded after the user changes hosts")
+        // Reopening the island on the same pad continues where it was left
+        // (#4974); a tab change, or another pad, still goes to the end.
+        let padID = UUID()
+        embedded.pad.selectedPadID = padID
+        embedded.pad.embeddedPosition = (padID, NSRange(location: 1, length: 2), CGPoint(x: 0, y: 40))
+        embedded.reopensAtSavedPosition = true
+        Window.key = island
+        embedded.focusEditor()
+        suite.expect(embedded.editor.view?.selection == NSRange(location: 1, length: 2)
+                     && embedded.editor.view?.enclosingScrollView?.contentView.bounds.origin.y == 40,
+                     "reopening the island on the same pad restores its selection and scroll position")
+        embedded.focusEditor()
+        suite.expect(embedded.editor.view?.selection == NSRange(location: 4, length: 0),
+                     "after the reopen, a later focus such as a tab change puts the caret at the end")
+        embedded.pad.embeddedPosition = (UUID(), NSRange(location: 1, length: 0), CGPoint(x: 0, y: 40))
+        embedded.reopensAtSavedPosition = true
+        embedded.focusEditor()
+        suite.expect(embedded.editor.view?.selection == NSRange(location: 4, length: 0),
+                     "a position saved for another pad is not applied")
+        embedded.pad.embeddedPosition = (padID, NSRange(location: 9, length: 3), CGPoint(x: 0, y: 900))
+        embedded.reopensAtSavedPosition = true
+        embedded.focusEditor()
+        suite.expect(embedded.editor.view?.selection == NSRange(location: 4, length: 0)
+                     && embedded.editor.view?.enclosingScrollView?.contentView.bounds.origin.y == 200,
+                     "a saved position past a text shortened meanwhile is kept inside the text and the document")
+        embedded.pad.selectedPadID = nil
+        embedded.pad.embeddedPosition = nil
     }
     private static func musicVolumeSizing(_ suite: TestSuite) {
         var page = Page()

@@ -219,6 +219,14 @@ enum ScratchpadSupport {
     static let defaultTextSize: Double = 13
     static let textSizeRange: ClosedRange<Double> = 10...22
 
+    /// Where the island's editor reopens: the selection it closed with, kept
+    /// inside the text, which the floating pad may have shortened meanwhile.
+    static func reopenedSelection(_ saved: NSRange, textLength: Int) -> NSRange {
+        let length = max(0, textLength)
+        let location = min(max(0, saved.location), length)
+        return NSRange(location: location, length: min(max(0, saved.length), length - location))
+    }
+
     static func sanitizedTextSize(_ value: Double) -> Double {
         guard value.isFinite else { return defaultTextSize }
         return min(max(value.rounded(), textSizeRange.lowerBound), textSizeRange.upperBound)

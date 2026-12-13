@@ -35,6 +35,19 @@ enum ScratchpadMarkTests {
     }
 
     static func run(_ expect: (Bool, String) -> Void) {
+        // The island reopens where it was left (#4974), clamped to the text
+        // the floating pad may have changed in between.
+        let reopen = ScratchpadSupport.reopenedSelection
+        expect(reopen(NSRange(location: 12, length: 4), 40) == NSRange(location: 12, length: 4),
+               "a saved selection inside the text comes back unchanged")
+        expect(reopen(NSRange(location: 30, length: 8), 34) == NSRange(location: 30, length: 4),
+               "a saved selection running past a shortened text is cut at its end")
+        expect(reopen(NSRange(location: 50, length: 0), 10) == NSRange(location: 10, length: 0),
+               "a caret past a shortened text lands at its end")
+        expect(reopen(NSRange(location: NSNotFound, length: 0), 7) == NSRange(location: 7, length: 0),
+               "a missing selection lands at the end")
+        expect(reopen(NSRange(location: 3, length: 2), 0) == NSRange(location: 0, length: 0),
+               "an emptied pad reopens at its start")
         // Two clicks put the text back where it started. Heading is the one
         // exception by design, since it walks its levels on the way out.
         for mark in [ScratchpadMark.bold, .italic, .strikethrough, .code, .link,

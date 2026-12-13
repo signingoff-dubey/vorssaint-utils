@@ -20,6 +20,9 @@ struct NotchScratchpadView: View {
     @State private var copied = false
     @State private var hoveredPadID: UUID?
     @State private var editor = EditorHandle()
+    /// Set when the island opens; the first focus then restores the saved
+    /// position of the selected pad, if there is one.
+    @State private var reopensAtSavedPosition = false
     @AppStorage(DefaultsKey.scratchpadTextSize) private var storedTextSize = ScratchpadSupport.defaultTextSize
     private var text: ScratchpadFeatureStrings { FeatureStrings.scratchpad(l10n.language) }
     private var textSize: CGFloat { CGFloat(ScratchpadSupport.sanitizedTextSize(storedTextSize)) }
@@ -92,8 +95,14 @@ struct NotchScratchpadView: View {
         }, trailing: {
             if !loadFailed { noteActions }
         })
-        .onAppear { loadFailed = !pad.loadForEmbedding() }
-        .onDisappear { pad.commitEdits() }
+        .onAppear {
+            reopensAtSavedPosition = true
+            loadFailed = !pad.loadForEmbedding()
+        }
+        .onDisappear {
+            rememberPosition()
+            pad.commitEdits()
+        }
         .onChange(of: pad.selectedPadID) { _, _ in
             DispatchQueue.main.async { focusEditor() }
         }
@@ -292,13 +301,34 @@ struct NotchScratchpadView: View {
     }
 
     /// The caret lands at the end of the pad's text, as the floating pad
-    /// puts it after a tab change.
+    /// puts it after a tab change. Reopening the island on the same pad
+    /// returns to where it was left instead.
     private func focusEditor() {
         guard !pad.isPreviewing, let view = editor.view, let window = view.window, window.isKeyWindow else { return }
         window.makeFirstResponder(view)
+        if reopensAtSavedPosition {
+            reopensAtSavedPosition = false
+            if let saved = pad.embeddedPosition, saved.padID == pad.selectedPadID {
+                view.setSelectedRange(ScratchpadSupport.reopenedSelection(
+                    saved.selection, textLength: (view.string as NSString).length))
+                if let scrollView = view.enclosingScrollView {
+                    let clip = scrollView.contentView
+                    let target = clip.constrainBoundsRect(NSRect(origin: saved.scrollOrigin, size: clip.bounds.size))
+                    clip.scroll(to: target.origin)
+                    scrollView.reflectScrolledClipView(clip)
+                }
+                return
+            }
+        }
         let end = NSRange(location: (view.string as NSString).length, length: 0)
         view.setSelectedRange(end)
         view.scrollRangeToVisible(end)
+    }
+
+    private func rememberPosition() {
+        guard let view = editor.view, let id = pad.selectedPadID else { return }
+        pad.embeddedPosition = (id, view.selectedRange(),
+                                view.enclosingScrollView?.contentView.bounds.origin ?? .zero)
     }
 
     private func presentRename(_ entry: ScratchpadPad) {
